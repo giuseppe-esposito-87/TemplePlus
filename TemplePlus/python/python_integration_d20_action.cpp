@@ -43,8 +43,6 @@ PythonD20ActionIntegration pythonD20ActionIntegration;
 	A radial entry is identified by its index plus a key, because indices can shift when the menu is rebuilt.
 */
 namespace {
-	typedef std::tuple<int, int, int, int, int, int, int, int, int, int, py::bytes> RadialEntryInfo;
-
 	struct RadialEntryKey {
 		int actionType = 0, data1 = 0, spellEnum = 0, spellClass = 0, spellLevel = 0, invIdx = 0;
 	};
@@ -190,8 +188,8 @@ PYBIND11_EMBEDDED_MODULE(tpactions, m) {
 		return actor;
 		});
 
-	m.def("radial_entries", [](objHndl handle)->std::vector<RadialEntryInfo> {
-		std::vector<RadialEntryInfo> result;
+	m.def("radial_entries", [](objHndl handle)->py::list {
+		py::list result; // built by hand: this file does not include pybind11/stl.h
 		auto radMenu = GetFreshRadialMenu(handle);
 		if (!radMenu)
 			return result;
@@ -204,7 +202,7 @@ PYBIND11_EMBEDDED_MODULE(tpactions, m) {
 				|| entry.type == RadialMenuEntryType::Choice) && entry.actualArg) {
 				value = *reinterpret_cast<int*>(entry.actualArg); // same as PythonActionCallback
 			}
-			result.push_back(RadialEntryInfo(i, node.parent, (int)entry.type, key.actionType, key.data1,
+			result.append(py::make_tuple(i, node.parent, (int)entry.type, key.actionType, key.data1,
 				key.spellEnum, key.spellClass, key.spellLevel, key.invIdx, value,
 				py::bytes(entry.text ? entry.text : "")));
 		}
