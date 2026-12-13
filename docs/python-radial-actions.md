@@ -1,0 +1,35 @@
+# Python: radial menu actions (`tpactions.radial_entries` / `tpactions.radial_activate`)
+
+These two functions let Python UI mods (for example an action or quick-cast bar built with `tpgui`) offer the same actions as the radial menu, with the same targeting.
+
+## `tpactions.radial_entries(obj)`
+
+Rebuilds the radial menu of a party member (unless the player has a radial menu open) and returns its entries as a list of tuples:
+
+`(index, parent_index, entry_type, action_type, data1, spell_enum, spell_class, spell_level, inv_idx, value, text)`
+
+- `entry_type`: 0 action, 1 slider, 2 toggle, 3 choice, 4 parent
+- `value`: current value of a toggle, slider or choice; otherwise -1
+- `text`: the radial menu label
+
+## `tpactions.radial_activate(obj, index, action_type, data1, spell_enum, spell_class, spell_level, inv_idx)`
+
+Activates an action entry the same way a radial menu hotkey does. If the action needs a target, the normal targeting picker opens.
+
+Pass the values from `radial_entries`. If the menu changed in the meantime, the entry is looked up again by its action and spell data.
+
+Returns an action error code: `0` done, `9` (`AEC_TARGET_INVALID`) waiting for the player to pick a target, anything else failed. In combat, only the character whose turn it is can act.
+
+```python
+import tpactions
+from toee import game
+
+pc = game.selected[0]
+for e in tpactions.radial_entries(pc):
+    if e[2] == 0 and e[5] > 0:  # a spell action
+        print e[0], e[10]
+
+# cast the entry with index 42 (values from the list above)
+e = [x for x in tpactions.radial_entries(pc) if x[0] == 42][0]
+tpactions.radial_activate(pc, e[0], e[3], e[4], e[5], e[6], e[7], e[8])
+```

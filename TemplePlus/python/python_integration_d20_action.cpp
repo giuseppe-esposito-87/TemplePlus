@@ -13,6 +13,10 @@
 #include "float_line.h"
 #include "ui/ui_picker.h"
 #include <turn_based.h>
+#include "obj.h"
+#include "critter.h"
+#include "combat.h"
+#include "radialmenu.h"
 
 namespace py = pybind11;
 
@@ -33,6 +37,44 @@ protected:
 	bool success = false;
 };
 PythonD20ActionIntegration pythonD20ActionIntegration;
+
+/*
+	Radial menu access for Python UI mods (e.g. an action bar).
+	A radial entry is identified by its index plus a key, because indices can shift when the menu is rebuilt.
+*/
+namespace {
+	typedef std::tuple<int, int, int, int, int, int, int, int, int, int, py::bytes> RadialEntryInfo;
+
+	struct RadialEntryKey {
+		int actionType = 0, data1 = 0, spellEnum = 0, spellClass = 0, spellLevel = 0, invIdx = 0;
+	};
+
+	RadialEntryKey GetRadialEntryKey(const RadialMenuEntry& entry) {
+		RadialEntryKey key;
+		key.actionType = (int)entry.d20ActionType;
+		key.data1 = entry.d20ActionData1;
+		auto spData = entry.d20SpellData; // Extract is not const
+		MetaMagicData mmData;
+		spData.Extract(&key.spellEnum, nullptr, &key.spellClass, &key.spellLevel, &key.invIdx, &mmData);
+		return key;
+	}
+
+	bool RadialEntryKeyEquals(const RadialEntryKey& a, const RadialEntryKey& b) {
+		return a.actionType == b.actionType && a.data1 == b.data1 && a.spellEnum == b.spellEnum
+			&& a.spellClass == b.spellClass && a.spellLevel == b.spellLevel && a.invIdx == b.invIdx;
+	}
+
+	// Rebuilds the radial menu so it reflects the current state (spells left, items etc.),
+	// unless the player has a radial menu open right now.
+	RadialMenu* GetFreshRadialMenu(objHndl handle) {
+		if (!handle || !objSystem->IsValidHandle(handle) || !objects.IsPlayerControlled(handle))
+			return nullptr;
+		if (!radialMenus.ActiveRadialMenuHasActiveNode()) {
+			critterSys.BuildRadialMenu(handle);
+		}
+		return (RadialMenu*)radialMenus.GetForObj(handle);
+	}
+}
 
 
 PYBIND11_EMBEDDED_MODULE(tpactions, m) {
@@ -147,6 +189,74 @@ PYBIND11_EMBEDDED_MODULE(tpactions, m) {
 			return objHndl::null;
 		return actor;
 		});
+
+	m.def("radial_entries", [](objHndl handle)->std::vector<RadialEntryInfo> {
+		std::vector<RadialEntryInfo> result;
+		auto radMenu = GetFreshRadialMenu(handle);
+		if (!radMenu)
+			return result;
+		for (int i = 0; i < radMenu->nodeCount; i++) {
+			auto& node = radMenu->nodes[i];
+			auto& entry = node.entry;
+			auto key = GetRadialEntryKey(entry);
+			int value = -1;
+			if ((entry.type == RadialMenuEntryType::Toggle || entry.type == RadialMenuEntryType::Slider
+				|| entry.type == RadialMenuEntryType::Choice) && entry.actualArg) {
+				value = *reinterpret_cast<int*>(entry.actualArg); // same as PythonActionCallback
+			}
+			result.push_back(RadialEntryInfo(i, node.parent, (int)entry.type, key.actionType, key.data1,
+				key.spellEnum, key.spellClass, key.spellLevel, key.invIdx, value,
+				py::bytes(entry.text ? entry.text : "")));
+		}
+		return result;
+	}, "Lists the radial menu entries of a party member as tuples: (index, parent_index, entry_type, action_type, data1, spell_enum, spell_class, spell_level, inv_idx, value, text). entry_type: 0 action, 1 slider, 2 toggle, 3 choice, 4 parent. value is the current toggle/slider value, otherwise -1.");
+
+	m.def("radial_activate", [](objHndl handle, int nodeIdx, int actionType, int data1, int spellEnum, int spellClass, int spellLevel, int invIdx)->int {
+		// Activates a radial menu action entry the same way a radial menu hotkey does:
+		// actions that need a target open the normal targeting picker.
+		if (combatSys.isCombatActive() && tbSys.turnBasedGetCurrentActor() != handle)
+			return AEC_INVALID_ACTION; // only the character whose turn it is may act
+		auto radMenu = GetFreshRadialMenu(handle);
+		if (!radMenu)
+			return AEC_INVALID_ACTION;
+
+		RadialEntryKey wanted;
+		wanted.actionType = actionType; wanted.data1 = data1; wanted.spellEnum = spellEnum;
+		wanted.spellClass = spellClass; wanted.spellLevel = spellLevel; wanted.invIdx = invIdx;
+
+		auto isMatch = [&](int idx) {
+			auto& entry = radMenu->nodes[idx].entry;
+			return entry.type == RadialMenuEntryType::Action && entry.callback != nullptr
+				&& RadialEntryKeyEquals(GetRadialEntryKey(entry), wanted);
+		};
+		int found = -1;
+		if (nodeIdx >= 0 && nodeIdx < radMenu->nodeCount && isMatch(nodeIdx)) {
+			found = nodeIdx;
+		} else {
+			for (int i = 0; i < radMenu->nodeCount; i++) {
+				if (isMatch(i)) { found = i; break; }
+			}
+		}
+		if (found < 0)
+			return AEC_INVALID_ACTION;
+
+		// same steps as RadialMenus::RadialMenuKeypressHandler
+		actSeqSys.TurnBasedStatusInit(handle);
+		actSeqSys.ActSeqSpellReset();
+		actSeqSys.curSeqReset(handle);
+		d20Sys.GlobD20ActnInit();
+		auto& entry = radMenu->nodes[found].entry;
+		if (!entry.callback(handle, &entry)) {
+			radialMenus.ClearActiveRadialMenu();
+			return AEC_INVALID_ACTION;
+		}
+		auto result = actSeqSys.ActionAddToSeq();
+		actSeqSys.sequencePerform();
+		radialMenus.ClearActiveRadialMenu();
+		return result;
+	}, py::arg("obj"), py::arg("index"), py::arg("action_type"), py::arg("data1"),
+		py::arg("spell_enum"), py::arg("spell_class"), py::arg("spell_level"), py::arg("inv_idx"),
+		"Activates a radial menu action entry like a radial hotkey does (opens the targeting picker if needed). Pass the values returned by radial_entries. Returns an action error code: 0 = done, 9 = waiting for a target (picker shown), others = failed.");
 
 	m.def("action_cost_from_spell_casting_time", [](int castingTimeType)->std::tuple<int, int> {
 		int hourglassCost = 0;
