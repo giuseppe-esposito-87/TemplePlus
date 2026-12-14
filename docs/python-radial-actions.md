@@ -39,3 +39,11 @@ tpactions.radial_activate(pc, e[0], e[3], e[4], e[5], e[6], e[7], e[8])
 Sets a toggle, slider or choice entry (for example Power Attack or Combat Expertise) the same way the radial menu does: by writing the value into the condition argument the entry is linked to. Toggles take 0 or 1; sliders are clamped to `min_value`..`max_value`.
 
 Pass the `index` and `text` from `radial_entries`. If the menu changed in the meantime, the entry is looked up again by its text. Returns the value set, or -1 if the entry was not found.
+
+## `tpactions.radial_show_help(obj, index, text)`
+
+Opens the game's help window on the entry's help topic, the same text the radial menu shows. Returns 1 if shown, 0 if the entry has no help topic, -1 if it was not found.
+
+## `Button.set_right_click_handler(fn)` (module `tpgui`)
+
+Calls `fn()` when the right mouse button is released over a Python button. Call it after `set_click_handler`; the left click keeps working.

@@ -17,6 +17,7 @@
 #include "critter.h"
 #include "combat.h"
 #include "radialmenu.h"
+#include "gamesystems/d20/d20_help.h"
 
 namespace py = pybind11;
 
@@ -292,6 +293,34 @@ PYBIND11_EMBEDDED_MODULE(tpactions, m) {
 		return value;
 	}, py::arg("obj"), py::arg("index"), py::arg("text"), py::arg("value"),
 		"Sets a radial menu toggle, slider or choice (index and text from radial_entries). Returns the value set, or -1 if the entry was not found.");
+
+	m.def("radial_show_help", [](objHndl handle, int nodeIdx, py::bytes textBytes)->int {
+		// Opens the game's help window on the radial entry's help topic (same text as the radial menu's help).
+		auto radMenu = GetFreshRadialMenu(handle);
+		if (!radMenu)
+			return -1;
+		std::string wantedText = textBytes;
+		auto isMatch = [&](int idx) {
+			auto& entry = radMenu->nodes[idx].entry;
+			return entry.text && wantedText == entry.text;
+		};
+		int found = -1;
+		if (nodeIdx >= 0 && nodeIdx < radMenu->nodeCount && isMatch(nodeIdx)) {
+			found = nodeIdx;
+		} else {
+			for (int i = 0; i < radMenu->nodeCount; i++) {
+				if (isMatch(i)) { found = i; break; }
+			}
+		}
+		if (found < 0)
+			return -1;
+		auto helpId = radMenu->nodes[found].entry.helpId;
+		if (!helpId)
+			return 0;
+		helpSys.PresentWikiHelpWindow(helpId);
+		return 1;
+	}, py::arg("obj"), py::arg("index"), py::arg("text"),
+		"Opens the help window for a radial menu entry (index and text from radial_entries). Returns 1 if shown, 0 if the entry has no help topic, -1 if not found.");
 
 	m.def("action_cost_from_spell_casting_time", [](int castingTimeType)->std::tuple<int, int> {
 		int hourglassCost = 0;

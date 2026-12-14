@@ -430,6 +430,15 @@ PYBIND11_EMBEDDED_MODULE(tpgui, m) {
 			self.SetClickHandler(funcy);
 			self.SetMouseMsgHandler([](const TigMouseMsg&) {return true; /* just so that it eats the message */ });
 			})
+		.def("set_right_click_handler", [](WidgetButton &self, std::function<void()> funcy) {
+			// called when the right mouse button is released over the button; the left click handler is unaffected
+			self.SetMouseMsgHandler([funcy](const TigMouseMsg& msg) {
+				if (msg.flags & MSF_RMB_RELEASED) {
+					funcy();
+				}
+				return true;
+			});
+			})
 		;
 	py::class_<WidgetScrollBar, WidgetContainer>(m, "ScrollBar")
 		.def_property("scrollbar_value", &WidgetScrollBar::GetValue, &WidgetScrollBar::SetValue)
