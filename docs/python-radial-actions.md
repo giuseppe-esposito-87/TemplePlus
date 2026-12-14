@@ -6,7 +6,7 @@ These two functions let Python UI mods (for example an action or quick-cast bar 
 
 Rebuilds the radial menu of a party member (unless the player has a radial menu open) and returns its entries as a list of tuples:
 
-`(index, parent_index, entry_type, action_type, data1, spell_enum, spell_class, spell_level, inv_idx, value, text)`
+`(index, parent_index, entry_type, action_type, data1, spell_enum, spell_class, spell_level, inv_idx, value, text, min_value, max_value)`
 
 - `entry_type`: 0 action, 1 slider, 2 toggle, 3 choice, 4 parent
 - `value`: current value of a toggle, slider or choice; otherwise -1
@@ -33,3 +33,9 @@ for e in tpactions.radial_entries(pc):
 e = [x for x in tpactions.radial_entries(pc) if x[0] == 42][0]
 tpactions.radial_activate(pc, e[0], e[3], e[4], e[5], e[6], e[7], e[8])
 ```
+
+## `tpactions.radial_set_value(obj, index, text, value)`
+
+Sets a toggle, slider or choice entry (for example Power Attack or Combat Expertise) the same way the radial menu does: by writing the value into the condition argument the entry is linked to. Toggles take 0 or 1; sliders are clamped to `min_value`..`max_value`.
+
+Pass the `index` and `text` from `radial_entries`. If the menu changed in the meantime, the entry is looked up again by its text. Returns the value set, or -1 if the entry was not found.

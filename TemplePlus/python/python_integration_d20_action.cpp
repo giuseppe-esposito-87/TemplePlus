@@ -204,10 +204,10 @@ PYBIND11_EMBEDDED_MODULE(tpactions, m) {
 			}
 			result.append(py::make_tuple(i, node.parent, (int)entry.type, key.actionType, key.data1,
 				key.spellEnum, key.spellClass, key.spellLevel, key.invIdx, value,
-				py::bytes(entry.text ? entry.text : "")));
+				py::bytes(entry.text ? entry.text : ""), entry.minArg, entry.maxArg));
 		}
 		return result;
-	}, "Lists the radial menu entries of a party member as tuples: (index, parent_index, entry_type, action_type, data1, spell_enum, spell_class, spell_level, inv_idx, value, text). entry_type: 0 action, 1 slider, 2 toggle, 3 choice, 4 parent. value is the current toggle/slider value, otherwise -1.");
+	}, "Lists the radial menu entries of a party member as tuples: (index, parent_index, entry_type, action_type, data1, spell_enum, spell_class, spell_level, inv_idx, value, text, min_value, max_value). entry_type: 0 action, 1 slider, 2 toggle, 3 choice, 4 parent. value is the current toggle/slider value, otherwise -1.");
 
 	m.def("radial_activate", [](objHndl handle, int nodeIdx, int actionType, int data1, int spellEnum, int spellClass, int spellLevel, int invIdx)->int {
 		// Activates a radial menu action entry the same way a radial menu hotkey does:
@@ -255,6 +255,43 @@ PYBIND11_EMBEDDED_MODULE(tpactions, m) {
 	}, py::arg("obj"), py::arg("index"), py::arg("action_type"), py::arg("data1"),
 		py::arg("spell_enum"), py::arg("spell_class"), py::arg("spell_level"), py::arg("inv_idx"),
 		"Activates a radial menu action entry like a radial hotkey does (opens the targeting picker if needed). Pass the values returned by radial_entries. Returns an action error code: 0 = done, 9 = waiting for a target (picker shown), others = failed.");
+
+	m.def("radial_set_value", [](objHndl handle, int nodeIdx, py::bytes textBytes, int newValue)->int {
+		// Sets a radial menu toggle, slider or choice the same way the radial menu does:
+		// by writing the value into the condition argument the entry is linked to.
+		auto radMenu = GetFreshRadialMenu(handle);
+		if (!radMenu)
+			return -1;
+		std::string wantedText = textBytes;
+		auto isMatch = [&](int idx) {
+			auto& entry = radMenu->nodes[idx].entry;
+			if (entry.type != RadialMenuEntryType::Toggle && entry.type != RadialMenuEntryType::Slider
+				&& entry.type != RadialMenuEntryType::Choice)
+				return false;
+			return entry.actualArg != 0 && entry.text && wantedText == entry.text;
+		};
+		int found = -1;
+		if (nodeIdx >= 0 && nodeIdx < radMenu->nodeCount && isMatch(nodeIdx)) {
+			found = nodeIdx;
+		} else {
+			for (int i = 0; i < radMenu->nodeCount; i++) {
+				if (isMatch(i)) { found = i; break; }
+			}
+		}
+		if (found < 0)
+			return -1;
+		auto& entry = radMenu->nodes[found].entry;
+		auto value = newValue;
+		if (entry.type == RadialMenuEntryType::Toggle)
+			value = value ? 1 : 0;
+		else {
+			if (value < entry.minArg) value = entry.minArg;
+			if (value > entry.maxArg) value = entry.maxArg;
+		}
+		*reinterpret_cast<int*>(entry.actualArg) = value;
+		return value;
+	}, py::arg("obj"), py::arg("index"), py::arg("text"), py::arg("value"),
+		"Sets a radial menu toggle, slider or choice (index and text from radial_entries). Returns the value set, or -1 if the entry was not found.");
 
 	m.def("action_cost_from_spell_casting_time", [](int castingTimeType)->std::tuple<int, int> {
 		int hourglassCost = 0;
