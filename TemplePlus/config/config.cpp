@@ -264,6 +264,7 @@ static ConfigSetting configSettings[] = {
 	CONF_BOOL(monstrousRaces),
 	CONF_BOOL(forgottenRealmsRaces),
 	CONF_BOOL(laxRules),
+	CONF_BOOL(disableEncumbrance),
 	CONF_BOOL(stricterRulesEnforcement),
 	CONF_BOOL(preferPoisonSpecFile),
 	CONF_BOOL(disableReachWeaponDonut),

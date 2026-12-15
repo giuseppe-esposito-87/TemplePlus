@@ -3806,6 +3806,16 @@ void ConditionSystem::RegisterNewConditions()
 		// Also, overburdened counts as being denied your dex AC, so you can be
 		// sneak attacked.
 		encumberedOver.AddHook(dispTypeD20Query, DK_QUE_SneakAttack, genericCallbacks.QuerySetReturnVal1);
+
+		// House rule (disableEncumbrance in TemplePlus.ini): the encumbrance conditions are still
+		// applied, but none of their effects (speed, max dex, skill penalties...) do anything.
+		if (config.disableEncumbrance) {
+			for (auto cond : { &encumberedMed, &encumberedHeavy, &encumberedOver }) {
+				for (int i = 0; i < 100 && cond->subDispDefs[i].dispType != 0; i++) {
+					cond->subDispDefs[i].dispCallback = genericCallbacks.NoOp;
+				}
+			}
+		}
 	}
 
 #pragma region Spells
