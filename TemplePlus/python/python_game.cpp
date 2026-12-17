@@ -271,6 +271,15 @@ static PyObject* PyGame_CharUIDisplayType(PyObject* obj, void*) {
 	return PyInt_FromLong((uint32_t)result);
 }
 
+// Temple+ python radial actions branch: the critter whose character sheet / inventory is open (null if closed)
+static PyObject* PyGame_CharUICritter(PyObject* obj, void*) {
+	auto handle = uiSystems->GetChar().GetCritter();
+	if (!handle) {
+		return PyObjHndl_CreateNull();
+	}
+	return PyObjHndl_Create(handle);
+}
+
 static PyObject* PyGame_CharUIPage(PyObject* obj, void*) {
 	auto result = uiSystems->GetChar().GetPageType();
 	return PyInt_FromLong((uint32_t)result);
@@ -305,6 +314,7 @@ static PyGetSetDef PyGameGettersSetters[] = {
 	{"combat_turn", PyGame_GetCombatTurn, NULL, NULL},
 	{"char_ui_display_type", PyGame_CharUIDisplayType, NULL, NULL},
 	{"char_ui_page", PyGame_CharUIPage, NULL, NULL},
+	{"char_ui_critter", PyGame_CharUICritter, NULL, NULL},
 	{NULL, NULL, NULL, NULL}
 };
 

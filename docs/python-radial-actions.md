@@ -47,3 +47,9 @@ Opens the game's help window on the entry's help topic, the same text the radial
 ## `Button.set_right_click_handler(fn)` (module `tpgui`)
 
 Calls `fn()` when the right mouse button is released over a Python button. Call it after `set_click_handler`; the left click keeps working.
+
+## game.char_ui_critter
+
+Read-only. The critter whose character sheet / inventory window is open, or `OBJ_HANDLE_NULL` when it is closed.
+Right-clicking a party portrait switches this window without changing `game.selected`, so scripts that act on
+"the inventory being looked at" should use this value.
