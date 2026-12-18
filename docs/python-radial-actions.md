@@ -53,3 +53,11 @@ Calls `fn()` when the right mouse button is released over a Python button. Call 
 Read-only. The critter whose character sheet / inventory window is open, or `OBJ_HANDLE_NULL` when it is closed.
 Right-clicking a party portrait switches this window without changing `game.selected`, so scripts that act on
 "the inventory being looked at" should use this value.
+
+## Mouse: clicks no longer leak to the game world
+
+- Python buttons (`set_click_handler`, `set_right_click_handler`) now capture the mouse on press and release it on button-up.
+  Before, a click handler that moved widgets on press let the release land on the map, where turn-based combat reads it
+  as a move order (`UiIntgamePathSequenceHandler` runs on LMB release). Same pattern as `WidgetScrollBarHandle`.
+- `Container.block_mouse()`: the container eats mouse messages over its empty area (gaps between buttons).
+- `~WidgetBase` releases the mouse capture if the widget being destroyed holds it.

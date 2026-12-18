@@ -162,6 +162,21 @@ WidgetScrollBar* GetAdvWidgetScrollbar(LgcyWidgetId id) {
 }
 
 
+
+// Python radial actions branch: a pressed button keeps the mouse until the button is released.
+// Without this, a click handler that moves widgets (layout change on press) lets the release land
+// on the game world, where it is taken as a move order (turn-based movement acts on LMB release).
+static bool PyButtonCaptureMouse(WidgetBase &self, const TigMouseMsg &msg) {
+	auto id = self.GetWidgetId();
+	if (msg.flags & (MSF_LMB_CLICK | MSF_RMB_CLICK)) {
+		uiManager->SetMouseCaptureWidgetId(id);
+	}
+	if (msg.flags & (MSF_LMB_RELEASED | MSF_RMB_RELEASED)) {
+		uiManager->UnsetMouseCaptureWidgetId(id);
+	}
+	return true; // eat the message
+}
+
 PYBIND11_EMBEDDED_MODULE(tpgui, m) {
 
 	m.doc() = "Temple+ GUI, used for custom user UIs.";
@@ -359,6 +374,11 @@ PYBIND11_EMBEDDED_MODULE(tpgui, m) {
 		;
 
 	py::class_<WidgetContainer, WidgetBase>(m, "Container")
+		// Python radial actions branch: clicks on the container's empty area (gaps between buttons)
+		// stop here instead of falling through to the game world
+		.def("block_mouse", [](WidgetContainer& self) {
+			self.SetMouseMsgHandler([](const TigMouseMsg&) { return true; });
+			})
 		//.def(py::init<int, int>(), py::arg("width") = 0, py::arg("height") = 0)
 		/*.def("add_child", [](WidgetContainer & me, WidgetBase * childWidget)->void {
 			if (childWidget->GetParent()) {
@@ -428,15 +448,17 @@ PYBIND11_EMBEDDED_MODULE(tpgui, m) {
 		.def("set_text", &WidgetButton::SetText)
 		.def("set_click_handler", [](WidgetButton &self, std::function<void()> funcy) {
 			self.SetClickHandler(funcy);
-			self.SetMouseMsgHandler([](const TigMouseMsg&) {return true; /* just so that it eats the message */ });
+			auto selfPtr = &self;
+			self.SetMouseMsgHandler([selfPtr](const TigMouseMsg& msg) {return PyButtonCaptureMouse(*selfPtr, msg); });
 			})
 		.def("set_right_click_handler", [](WidgetButton &self, std::function<void()> funcy) {
 			// called when the right mouse button is released over the button; the left click handler is unaffected
-			self.SetMouseMsgHandler([funcy](const TigMouseMsg& msg) {
+			auto selfPtr = &self;
+			self.SetMouseMsgHandler([funcy, selfPtr](const TigMouseMsg& msg) {
 				if (msg.flags & MSF_RMB_RELEASED) {
 					funcy();
 				}
-				return true;
+				return PyButtonCaptureMouse(*selfPtr, msg);
 			});
 			})
 		;

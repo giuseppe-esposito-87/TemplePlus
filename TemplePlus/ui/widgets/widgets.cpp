@@ -80,6 +80,8 @@ DirectX::XMINT2 WidgetBase::GetPos() const
 
 WidgetBase::~WidgetBase()
 {
+	// never leave the mouse captured by a widget that no longer exists
+	uiManager->UnsetMouseCaptureWidgetId(GetWidgetId());
 	if (mWidget && mWidget->parentId != -1){
 		uiManager->RemoveChildWidget(GetWidgetId());
 	}
